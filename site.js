@@ -119,21 +119,11 @@
       document.body.classList.toggle('has-floating-header', detached);
     }
 
-    // Subtle living spring-drift reacting to scroll momentum (always visible & accessible)
-    if (detached && !reducedMotion.matches && header && !header.classList.contains('mega-open')) {
-      const impulse = Math.max(-4, Math.min(4, dy * 0.14));
-      header.style.setProperty('--header-drift', impulse.toFixed(1) + 'px');
-      clearTimeout(driftTimer);
-      driftTimer = setTimeout(() => header.style.setProperty('--header-drift', '0px'), 150);
-    } else if (header) {
-      header.style.setProperty('--header-drift', '0px');
-    }
-
     if (heroStage) {
       const rect = heroStage.getBoundingClientRect();
       document.body.classList.toggle('show-mobile-cta', rect.bottom <= window.innerHeight * 0.45);
-      if (!reducedMotion.matches && rect.bottom > 0) {
-        const shift = Math.min(92, Math.max(0, y * 0.16));
+      if (!reducedMotion.matches && rect.bottom > 0 && finePointer.matches) {
+        const shift = Math.min(72, Math.max(0, y * 0.12));
         heroStage.style.setProperty('--hero-parallax', shift.toFixed(1) + 'px');
       }
     }
@@ -159,6 +149,10 @@
       heroVideo.addEventListener('ended', () => {
         // Zero-seek seamless handoff to the bit-identical hero-v2-end.webp directly underneath
         heroVideo.classList.add('is-done');
+        setTimeout(() => {
+          heroVideo.pause();
+          heroVideo.style.display = 'none';
+        }, 460);
       }, { once: true });
       const playPromise = heroVideo.play();
       if (playPromise && typeof playPromise.catch === 'function') {
@@ -185,153 +179,125 @@
   }
 
   /* =========================================================================
-     4. LIVE INTERACTIVE ARCHITECTURAL GRID CANVAS (CURSOR-ILLUMINATED CELLS)
+     4. LIVE INTERACTIVE ARCHITECTURAL GRID CANVAS (ZERO-IDLE OFFSCREEN CACHE)
      ========================================================================= */
   function initLiveGrids() {
+    if (!finePointer.matches || window.innerWidth <= 768) return;
     const canvases = $$('[data-live-grid]');
     if (!canvases.length) return;
 
     const CELL = 74;
-    const RADIUS = 250;
+    const RADIUS = 230;
 
     canvases.forEach((canvas) => {
       const section = canvas.closest('section') || canvas.parentElement;
       const ctx = canvas.getContext('2d');
       if (!ctx || !section) return;
 
-      let w = 0, h = 0, dpr = 1;
+      const baseCanvas = document.createElement('canvas');
+      const bctx = baseCanvas.getContext('2d');
+
+      let w = 0, h = 0;
       let mx = -9999, my = -9999, sx = -9999, sy = -9999;
       let active = false;
       let intensity = 0;
       let visible = true;
       let raf = 0;
-      let t0 = performance.now();
 
-      function resize() {
-        const rect = section.getBoundingClientRect();
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        w = Math.max(1, Math.round(rect.width));
-        h = Math.max(1, Math.round(rect.height));
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        draw(performance.now());
-      }
+      function bakeBase() {
+        baseCanvas.width = w;
+        baseCanvas.height = h;
+        bctx.clearRect(0, 0, w, h);
+        bctx.strokeStyle = 'rgba(84, 29, 48, 0.048)';
+        bctx.lineWidth = 1;
+        bctx.beginPath();
+        for (let x = 0; x <= w; x += CELL) { bctx.moveTo(x + 0.5, 0); bctx.lineTo(x + 0.5, h); }
+        for (let y = 0; y <= h; y += CELL) { bctx.moveTo(0, y + 0.5); bctx.lineTo(w, y + 0.5); }
+        bctx.stroke();
 
-      function draw(now) {
-        raf = 0;
-        ctx.clearRect(0, 0, w, h);
-
-        // Smooth pointer inertia
-        if (active) {
-          if (sx < -1000) { sx = mx; sy = my; }
-          sx += (mx - sx) * 0.16;
-          sy += (my - sy) * 0.16;
-          intensity += (1 - intensity) * 0.14;
-        } else {
-          intensity *= 0.91;
-        }
-
-        // Base delicate drafting grid
-        ctx.strokeStyle = 'rgba(84, 29, 48, 0.048)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += CELL) {
-          ctx.moveTo(x + 0.5, 0);
-          ctx.lineTo(x + 0.5, h);
-        }
-        for (let y = 0; y <= h; y += CELL) {
-          ctx.moveTo(0, y + 0.5);
-          ctx.lineTo(w, y + 0.5);
-        }
-        ctx.stroke();
-
-        // Subtle base crosshairs at intersections
-        ctx.strokeStyle = 'rgba(184, 139, 88, 0.12)';
-        ctx.beginPath();
+        bctx.strokeStyle = 'rgba(184, 139, 88, 0.12)';
+        bctx.beginPath();
         for (let x = CELL; x < w; x += CELL) {
           for (let y = CELL; y < h; y += CELL) {
-            ctx.moveTo(x - 3, y + 0.5);
-            ctx.lineTo(x + 4, y + 0.5);
-            ctx.moveTo(x + 0.5, y - 3);
-            ctx.lineTo(x + 0.5, y + 4);
+            bctx.moveTo(x - 3, y + 0.5); bctx.lineTo(x + 4, y + 0.5);
+            bctx.moveTo(x + 0.5, y - 3); bctx.lineTo(x + 0.5, y + 4);
           }
         }
-        ctx.stroke();
+        bctx.stroke();
+      }
 
-        // Ambient breathing architectural light point when cursor isn't over section
-        const elapsed = (now - t0) * 0.00035;
-        const ax = w * (0.5 + 0.34 * Math.cos(elapsed));
-        const ay = h * (0.45 + 0.28 * Math.sin(elapsed * 1.3));
-        const px = intensity > 0.02 ? sx : ax;
-        const py = intensity > 0.02 ? sy : ay;
-        const power = intensity > 0.02 ? intensity : (reducedMotion.matches ? 0 : 0.34);
+      function resize() {
+        if (window.innerWidth <= 768) return;
+        const rect = section.getBoundingClientRect();
+        w = Math.max(1, Math.round(rect.width));
+        h = Math.max(1, Math.round(rect.height));
+        canvas.width = w;
+        canvas.height = h;
+        bakeBase();
+        draw();
+      }
 
-        if (power > 0.01) {
-          const minCol = Math.max(0, Math.floor((px - RADIUS) / CELL));
-          const maxCol = Math.min(Math.ceil(w / CELL), Math.ceil((px + RADIUS) / CELL));
-          const minRow = Math.max(0, Math.floor((py - RADIUS) / CELL));
-          const maxRow = Math.min(Math.ceil(h / CELL), Math.ceil((py + RADIUS) / CELL));
+      function draw() {
+        raf = 0;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(baseCanvas, 0, 0);
 
-          // Soft ambient glow behind illuminated cells
-          const halo = ctx.createRadialGradient(px, py, 0, px, py, RADIUS);
-          halo.addColorStop(0, `rgba(217, 172, 118, ${(0.11 * power).toFixed(4)})`);
-          halo.addColorStop(0.55, `rgba(135, 38, 70, ${(0.045 * power).toFixed(4)})`);
-          halo.addColorStop(1, 'rgba(217, 172, 118, 0)');
-          ctx.fillStyle = halo;
-          ctx.fillRect(Math.max(0, px - RADIUS), Math.max(0, py - RADIUS), RADIUS * 2, RADIUS * 2);
+        if (active) {
+          if (sx < -1000) { sx = mx; sy = my; }
+          sx += (mx - sx) * 0.22;
+          sy += (my - sy) * 0.22;
+          intensity += (1 - intensity) * 0.18;
+        } else {
+          intensity *= 0.86;
+          if (intensity < 0.015) intensity = 0;
+        }
 
-          // Highlight square cell perimeters & inner tint around cursor
+        if (intensity > 0.015) {
+          const minCol = Math.max(0, Math.floor((sx - RADIUS) / CELL));
+          const maxCol = Math.min(Math.ceil(w / CELL), Math.ceil((sx + RADIUS) / CELL));
+          const minRow = Math.max(0, Math.floor((sy - RADIUS) / CELL));
+          const maxRow = Math.min(Math.ceil(h / CELL), Math.ceil((sy + RADIUS) / CELL));
+
           for (let col = minCol; col < maxCol; col++) {
             for (let row = minRow; row < maxRow; row++) {
               const cx = col * CELL + CELL * 0.5;
               const cy = row * CELL + CELL * 0.5;
-              const dist = Math.hypot(cx - px, cy - py);
+              const dist = Math.hypot(cx - sx, cy - sy);
               if (dist > RADIUS) continue;
-              const f = Math.pow(1 - dist / RADIUS, 1.85) * power;
+              const f = Math.pow(1 - dist / RADIUS, 1.85) * intensity;
               const rx = col * CELL + 0.5;
               const ry = row * CELL + 0.5;
-
               if (f > 0.16) {
-                ctx.fillStyle = `rgba(217, 172, 118, ${(f * 0.09).toFixed(4)})`;
+                ctx.fillStyle = `rgba(217, 172, 118, ${(f * 0.085).toFixed(4)})`;
                 ctx.fillRect(rx + 1, ry + 1, CELL - 2, CELL - 2);
               }
-              ctx.strokeStyle = `rgba(184, 139, 88, ${(f * 0.58).toFixed(4)})`;
-              ctx.lineWidth = 1.15;
+              ctx.strokeStyle = `rgba(184, 139, 88, ${(f * 0.55).toFixed(4)})`;
+              ctx.lineWidth = 1;
               ctx.strokeRect(rx, ry, CELL, CELL);
             }
           }
 
-          // Illuminated glowing '+' crosshairs at nearby grid intersections
           for (let col = minCol; col <= maxCol; col++) {
             for (let row = minRow; row <= maxRow; row++) {
               const ix = col * CELL;
               const iy = row * CELL;
-              const dist = Math.hypot(ix - px, iy - py);
+              const dist = Math.hypot(ix - sx, iy - sy);
               if (dist > RADIUS) continue;
-              const f = Math.pow(1 - dist / RADIUS, 1.45) * power;
-              const arm = 4.5 + f * 5.5;
-
-              ctx.strokeStyle = `rgba(135, 38, 70, ${(f * 0.72).toFixed(4)})`;
-              ctx.lineWidth = 1.4;
+              const f = Math.pow(1 - dist / RADIUS, 1.45) * intensity;
+              const arm = 4 + f * 5;
+              ctx.strokeStyle = `rgba(135, 38, 70, ${(f * 0.68).toFixed(4)})`;
+              ctx.lineWidth = 1.25;
               ctx.beginPath();
-              ctx.moveTo(ix - arm, iy + 0.5);
-              ctx.lineTo(ix + arm, iy + 0.5);
-              ctx.moveTo(ix + 0.5, iy - arm);
-              ctx.lineTo(ix + 0.5, iy + arm);
+              ctx.moveTo(ix - arm, iy + 0.5); ctx.lineTo(ix + arm, iy + 0.5);
+              ctx.moveTo(ix + 0.5, iy - arm); ctx.lineTo(ix + 0.5, iy + arm);
               ctx.stroke();
-
-              if (f > 0.35) {
-                ctx.fillStyle = `rgba(217, 172, 118, ${(f * 0.95).toFixed(4)})`;
-                ctx.beginPath();
-                ctx.arc(ix + 0.5, iy + 0.5, 2.2 * f, 0, Math.PI * 2);
-                ctx.fill();
-              }
             }
           }
         }
 
-        if (visible && !reducedMotion.matches) {
+        const moving = active && (Math.hypot(mx - sx, my - sy) > 0.8 || intensity < 0.98);
+        const fading = !active && intensity > 0.015;
+        if (visible && !reducedMotion.matches && (moving || fading)) {
           raf = requestAnimationFrame(draw);
         }
       }
@@ -340,48 +306,43 @@
         if (!raf && visible && !reducedMotion.matches) raf = requestAnimationFrame(draw);
       };
 
-      if (finePointer.matches) {
-        section.addEventListener('pointermove', (ev) => {
-          const r = section.getBoundingClientRect();
-          mx = ev.clientX - r.left;
-          my = ev.clientY - r.top;
-          active = true;
-          startLoop();
-        }, { passive: true });
-        section.addEventListener('pointerleave', () => {
-          active = false;
-        });
-      }
+      section.addEventListener('pointermove', (ev) => {
+        const r = section.getBoundingClientRect();
+        mx = ev.clientX - r.left;
+        my = ev.clientY - r.top;
+        active = true;
+        startLoop();
+      }, { passive: true });
+      section.addEventListener('pointerleave', () => {
+        active = false;
+        startLoop();
+      }, { passive: true });
 
       if ('IntersectionObserver' in window) {
         const io = new IntersectionObserver((entries) => {
           visible = entries[0].isIntersecting;
-          if (visible) startLoop();
-          else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+          if (!visible && raf) { cancelAnimationFrame(raf); raf = 0; }
         }, { rootMargin: '120px' });
         io.observe(section);
       }
 
-      if ('ResizeObserver' in window) {
-        new ResizeObserver(resize).observe(section);
-      } else {
-        window.addEventListener('resize', resize, { passive: true });
-      }
+      if ('ResizeObserver' in window) new ResizeObserver(resize).observe(section);
+      else window.addEventListener('resize', resize, { passive: true });
       resize();
-      startLoop();
     });
   }
   initLiveGrids();
 
   /* =========================================================================
-     4B. BUILDER'S LASER LEVEL & ARCHITECTURAL MILLIMETER RULERS (SWISS CAD)
+     4B. BUILDER'S LASER LEVEL & MILLIMETER RULERS (DEMAND-DRIVEN, ZERO-LAG)
      ========================================================================= */
   function initLaserLevels() {
+    if (!finePointer.matches || window.innerWidth <= 768) return;
     const zones = $$('[data-laser-level]');
     if (!zones.length) return;
 
     const CELL = 74;
-    const RADIUS = 240;
+    const RADIUS = 220;
     const MONO = '600 9.5px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 
     zones.forEach((zone) => {
@@ -390,24 +351,24 @@
       const ctx = canvas.getContext('2d', { alpha: true });
       if (!ctx) return;
 
-      let w = 0, h = 0, dpr = 1;
+      let w = 0, h = 0;
       let mx = 0, my = 0, tx = 0, ty = 0;
       let lastClientX = -9999, lastClientY = -9999;
       let hover = false;
       let overContent = false;
-      let beamAmp = 0.42;
+      let beamAmp = 0;
       let chipAmp = 0;
       let visible = false;
       let raf = 0;
       let lastNow = performance.now();
 
       function resize() {
+        if (window.innerWidth <= 768) return;
         const cr = canvas.getBoundingClientRect();
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
         w = Math.max(1, Math.round(cr.width));
         h = Math.max(1, Math.round(cr.height));
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
+        canvas.width = w;
+        canvas.height = h;
         if (mx === 0 && my === 0) {
           mx = tx = w * 0.78;
           my = ty = h * 0.42;
@@ -422,95 +383,45 @@
 
         const zr = zone.getBoundingClientRect();
         const cr = canvas.getBoundingClientRect();
-        // Exact document scroll depth inside this zone (stays 1:1 anchored through all sticky phases!)
         const docY = Math.max(0, cr.top - zr.top);
 
         if (hover && lastClientX > -500) {
           tx = lastClientX - cr.left;
           ty = lastClientY - cr.top;
-        } else if (!reducedMotion.matches) {
-          // Gentle calm architectural level scan when pointer is outside the zone
-          tx = w * (0.50 + Math.cos(now * 0.00042) * 0.34);
-          ty = h * (0.48 + Math.sin(now * 0.00034) * 0.24);
         }
 
-        const k = 1 - Math.exp(-10.5 * dt);
+        const k = 1 - Math.exp(-12 * dt);
         mx += (tx - mx) * k;
         my += (ty - my) * k;
-        const targetBeam = hover ? (overContent ? 0.62 : 1.0) : (reducedMotion.matches ? 0 : 0.42);
+        const targetBeam = hover ? (overContent ? 0.56 : 1.0) : 0.0;
         const targetChip = (hover && !overContent && w >= 900) ? 1.0 : 0.0;
-        beamAmp += (targetBeam - beamAmp) * (1 - Math.exp(-6 * dt));
-        chipAmp += (targetChip - chipAmp) * (1 - Math.exp(-9 * dt));
+        beamAmp += (targetBeam - beamAmp) * (1 - Math.exp(-8 * dt));
+        chipAmp += (targetChip - chipAmp) * (1 - Math.exp(-10 * dt));
+        if (!hover && beamAmp < 0.015) beamAmp = 0;
+        if (chipAmp < 0.015 && targetChip === 0) chipAmp = 0;
 
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
-        // 1. Page-anchored 74px architectural base grid (seamless with upper catalog section!)
+        // 1. Page-anchored 74px base grid (1px crisp integer-snapped, DPR=1!)
         const yOff = -((docY % CELL + CELL) % CELL);
         ctx.strokeStyle = 'rgba(84, 29, 48, 0.044)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        for (let x = 0; x <= w; x += CELL) {
-          ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h);
-        }
-        for (let y = yOff; y <= h; y += CELL) {
-          ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5);
-        }
+        for (let x = 0; x <= w; x += CELL) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
+        for (let y = yOff; y <= h; y += CELL) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); }
         ctx.stroke();
 
-        // Subtle gold crosshairs at page-anchored grid nodes
-        ctx.strokeStyle = 'rgba(184, 139, 88, 0.12)';
-        ctx.beginPath();
-        for (let x = CELL; x < w; x += CELL) {
-          for (let y = yOff; y < h; y += CELL) {
-            if (y < 0) continue;
-            ctx.moveTo(x - 3, y + 0.5); ctx.lineTo(x + 4, y + 0.5);
-            ctx.moveTo(x + 0.5, y - 3); ctx.lineTo(x + 0.5, y + 4);
-          }
-        }
-        ctx.stroke();
-
-        // 2. Cursor-illuminated square cells & brass nodes around pointer
-        if (beamAmp > 0.04) {
-          const minCol = Math.max(0, Math.floor((mx - RADIUS) / CELL));
-          const maxCol = Math.min(Math.ceil(w / CELL), Math.ceil((mx + RADIUS) / CELL));
-          const minRow = Math.floor((my - yOff - RADIUS) / CELL);
-          const maxRow = Math.ceil((my - yOff + RADIUS) / CELL);
-
-          for (let col = minCol; col < maxCol; col++) {
-            for (let row = minRow; row < maxRow; row++) {
-              const rx = col * CELL + 0.5;
-              const ry = yOff + row * CELL + 0.5;
-              const d = Math.hypot(rx + CELL * 0.5 - mx, ry + CELL * 0.5 - my);
-              if (d > RADIUS) continue;
-              const f = Math.pow(1 - d / RADIUS, 2.0) * beamAmp;
-              if (f > 0.14) {
-                ctx.fillStyle = `rgba(217, 172, 118, ${(f * 0.068).toFixed(4)})`;
-                ctx.fillRect(rx + 1, ry + 1, CELL - 2, CELL - 2);
-              }
-              ctx.strokeStyle = `rgba(184, 139, 88, ${(f * 0.42).toFixed(4)})`;
-              ctx.lineWidth = 1;
-              ctx.strokeRect(rx, ry, CELL, CELL);
-            }
-          }
-        }
-
-        // 3. Perimeter Architectural Millimeter Ruler Scales (scroll-anchored 1:1!)
+        // 2. Perimeter Architectural Millimeter Ruler Scales (scroll-anchored 1:1!)
         const showFullRuler = w >= 1060;
         const railL = showFullRuler ? 26.5 : 10.5;
         const railR = w - (showFullRuler ? 26.5 : 10.5);
         const tickOff10 = -((docY % 10 + 10) % 10);
         const startWorldY = Math.floor(docY / 10) * 10;
 
-        ctx.save();
-        ctx.strokeStyle = 'rgba(84, 29, 48, 0.22)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(84, 29, 48, 0.20)';
         ctx.beginPath();
-        // Left vertical elevation scale rail
         ctx.moveTo(railL, 0); ctx.lineTo(railL, h);
-        // Right vertical mirror scale rail
         ctx.moveTo(railR, 0); ctx.lineTo(railR, h);
-
         for (let i = 0; i * 10 + tickOff10 <= h; i++) {
           const sy = Math.round(i * 10 + tickOff10) + 0.5;
           const worldY = startWorldY + i * 10;
@@ -525,10 +436,9 @@
         }
         ctx.stroke();
 
-        // Crisp vertical elevation numbers on wide desktop margins (scrolls 1:1 with document!)
         if (showFullRuler) {
           ctx.font = MONO;
-          ctx.fillStyle = 'rgba(84, 29, 48, 0.42)';
+          ctx.fillStyle = 'rgba(84, 29, 48, 0.40)';
           const first100 = Math.ceil(docY / 100) * 100;
           for (let wy = first100; wy - docY < h - 24; wy += 100) {
             const sy = wy - docY;
@@ -541,56 +451,51 @@
           }
         }
 
-        // 4. Full-Span Builder's Laser Level Beams (Horizontal + Vertical hairlines!)
-        if (beamAmp > 0.04) {
+        // 3. Active Builder's Laser Level Beams + Illuminated Cells (ONLY while hovering/fading!)
+        if (beamAmp > 0.015) {
+          const minCol = Math.max(0, Math.floor((mx - RADIUS) / CELL));
+          const maxCol = Math.min(Math.ceil(w / CELL), Math.ceil((mx + RADIUS) / CELL));
+          const minRow = Math.floor((my - yOff - RADIUS) / CELL);
+          const maxRow = Math.ceil((my - yOff + RADIUS) / CELL);
+
+          for (let col = minCol; col < maxCol; col++) {
+            for (let row = minRow; row < maxRow; row++) {
+              const rx = col * CELL + 0.5;
+              const ry = yOff + row * CELL + 0.5;
+              const d = Math.hypot(rx + CELL * 0.5 - mx, ry + CELL * 0.5 - my);
+              if (d > RADIUS) continue;
+              const f = Math.pow(1 - d / RADIUS, 2.0) * beamAmp;
+              if (f > 0.16) {
+                ctx.fillStyle = `rgba(217, 172, 118, ${(f * 0.065).toFixed(4)})`;
+                ctx.fillRect(rx + 1, ry + 1, CELL - 2, CELL - 2);
+              }
+              ctx.strokeStyle = `rgba(184, 139, 88, ${(f * 0.40).toFixed(4)})`;
+              ctx.strokeRect(rx, ry, CELL, CELL);
+            }
+          }
+
           const ly = Math.round(my) + 0.5;
           const lx = Math.round(mx) + 0.5;
 
-          // Whisper-soft studio laser aura along active axes
-          const hAura = ctx.createLinearGradient(0, ly - 9, 0, ly + 9);
-          hAura.addColorStop(0, 'rgba(135, 38, 70, 0)');
-          hAura.addColorStop(0.5, `rgba(135, 38, 70, ${(0.075 * beamAmp).toFixed(4)})`);
-          hAura.addColorStop(1, 'rgba(135, 38, 70, 0)');
-          ctx.fillStyle = hAura;
-          ctx.fillRect(railL, ly - 9, railR - railL, 18);
-
-          const vAura = ctx.createLinearGradient(lx - 9, 0, lx + 9, 0);
-          vAura.addColorStop(0, 'rgba(184, 139, 88, 0)');
-          vAura.addColorStop(0.5, `rgba(184, 139, 88, ${(0.075 * beamAmp).toFixed(4)})`);
-          vAura.addColorStop(1, 'rgba(184, 139, 88, 0)');
-          ctx.fillStyle = vAura;
-          ctx.fillRect(lx - 9, 0, 18, h);
-
-          // Razor-sharp horizontal burgundy & vertical gold laser level lines
-          ctx.strokeStyle = `rgba(135, 38, 70, ${(0.40 * beamAmp).toFixed(4)})`;
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = `rgba(135, 38, 70, ${(0.38 * beamAmp).toFixed(4)})`;
           ctx.beginPath();
           ctx.moveTo(railL, ly); ctx.lineTo(railR, ly);
           ctx.stroke();
 
-          ctx.strokeStyle = `rgba(184, 139, 88, ${(0.44 * beamAmp).toFixed(4)})`;
+          ctx.strokeStyle = `rgba(184, 139, 88, ${(0.42 * beamAmp).toFixed(4)})`;
           ctx.beginPath();
           ctx.moveTo(lx, 0); ctx.lineTo(lx, h);
           ctx.stroke();
 
-          // Illuminate every 74px grid intersection along both laser axes!
-          ctx.fillStyle = `rgba(184, 139, 88, ${(0.72 * beamAmp).toFixed(4)})`;
+          ctx.fillStyle = `rgba(184, 139, 88, ${(0.70 * beamAmp).toFixed(4)})`;
           for (let x = CELL; x < railR; x += CELL) {
             if (x > railL) ctx.fillRect(x - 1.5, ly - 1.5, 3, 3);
           }
-          ctx.fillStyle = `rgba(135, 38, 70, ${(0.58 * beamAmp).toFixed(4)})`;
+          ctx.fillStyle = `rgba(135, 38, 70, ${(0.56 * beamAmp).toFixed(4)})`;
           for (let y = yOff; y < h; y += CELL) {
             if (y > 0) ctx.fillRect(lx - 1.5, y - 1.5, 3, 3);
           }
 
-          // Active square cell crisp perimeter frame
-          const cellX = Math.floor(mx / CELL) * CELL + 0.5;
-          const cellY = yOff + Math.floor((my - yOff) / CELL) * CELL + 0.5;
-          ctx.strokeStyle = `rgba(135, 38, 70, ${(0.28 * beamAmp).toFixed(4)})`;
-          ctx.lineWidth = 1.1;
-          ctx.strokeRect(cellX, cellY, CELL, CELL);
-
-          // Sliding vernier level triangles on Left & Right millimeter scales!
           ctx.fillStyle = `rgba(135, 38, 70, ${(0.88 * beamAmp).toFixed(4)})`;
           ctx.beginPath();
           ctx.moveTo(railL, ly); ctx.lineTo(railL - 8, ly - 4.5); ctx.lineTo(railL - 8, ly + 4.5);
@@ -601,10 +506,8 @@
           ctx.moveTo(railR, ly); ctx.lineTo(railR + 8, ly - 4.5); ctx.lineTo(railR + 8, ly + 4.5);
           ctx.closePath(); ctx.fill();
 
-          // Target crosshair ring & coordinate readout (cleanly visible in open space, fades over cards!)
           if (chipAmp > 0.04) {
             ctx.strokeStyle = `rgba(135, 38, 70, ${(0.74 * chipAmp).toFixed(4)})`;
-            ctx.lineWidth = 1.1;
             ctx.beginPath();
             ctx.arc(mx, my, 10, 0, Math.PI * 2);
             ctx.stroke();
@@ -616,7 +519,7 @@
             const boxY = (my < 34) ? my + 12 : my - 22;
 
             ctx.font = MONO;
-            ctx.fillStyle = `rgba(255, 252, 246, ${(0.90 * chipAmp).toFixed(4)})`;
+            ctx.fillStyle = `rgba(255, 252, 246, ${(0.92 * chipAmp).toFixed(4)})`;
             ctx.fillRect(boxX, boxY, 114, 17);
             ctx.strokeStyle = `rgba(184, 139, 88, ${(0.52 * chipAmp).toFixed(4)})`;
             ctx.strokeRect(boxX + 0.5, boxY + 0.5, 113, 16);
@@ -624,38 +527,43 @@
             ctx.fillText(label, boxX + 8, boxY + 12);
           }
         }
-        ctx.restore();
 
-        if (!singleShot && visible && !reducedMotion.matches) {
+        const settling = Math.hypot(tx - mx, ty - my) > 0.8
+          || Math.abs(targetBeam - beamAmp) > 0.015
+          || Math.abs(targetChip - chipAmp) > 0.015;
+        if (!singleShot && visible && !reducedMotion.matches && settling) {
           raf = requestAnimationFrame((t) => draw(t, false));
         }
       }
 
-      const startLoop = () => {
+      const scheduleDraw = (single = false) => {
         if (!raf && visible && !reducedMotion.matches) {
           lastNow = performance.now();
-          raf = requestAnimationFrame((t) => draw(t, false));
+          raf = requestAnimationFrame((t) => draw(t, single));
         }
       };
 
-      if (finePointer.matches) {
-        zone.addEventListener('pointermove', (ev) => {
-          lastClientX = ev.clientX;
-          lastClientY = ev.clientY;
-          hover = true;
-          overContent = Boolean(ev.target && ev.target.closest('a, button, input, p, h1, h2, h3, .section-head, .split-stage, .service-item, .service-visual-wrap, .architect-card, .review-card, .atelier-photos figure'));
-          startLoop();
-        }, { passive: true });
-        zone.addEventListener('pointerleave', () => {
-          hover = false;
-          overContent = false;
-        }, { passive: true });
-      }
+      zone.addEventListener('pointermove', (ev) => {
+        lastClientX = ev.clientX;
+        lastClientY = ev.clientY;
+        hover = true;
+        overContent = Boolean(ev.target && ev.target.closest('a, button, input, p, h1, h2, h3, .section-head, .split-stage, .service-item, .service-visual-wrap, .architect-card, .review-card, .atelier-photos figure'));
+        scheduleDraw(false);
+      }, { passive: true });
+      zone.addEventListener('pointerleave', () => {
+        hover = false;
+        overContent = false;
+        scheduleDraw(false);
+      }, { passive: true });
+
+      window.addEventListener('scroll', () => {
+        if (visible) scheduleDraw(!hover && beamAmp === 0);
+      }, { passive: true });
 
       if ('IntersectionObserver' in window) {
         const io = new IntersectionObserver((entries) => {
           visible = entries[0].isIntersecting;
-          if (visible) startLoop();
+          if (visible) scheduleDraw(true);
           else if (raf) { cancelAnimationFrame(raf); raf = 0; }
         }, { rootMargin: '160px 0px' });
         io.observe(zone);
@@ -665,7 +573,6 @@
 
       window.addEventListener('resize', resize, { passive: true });
       resize();
-      startLoop();
     });
   }
   initLaserLevels();
@@ -729,12 +636,17 @@
     const monumentText = monumentWrap?.querySelector('.foot-monument');
     if (!monumentWrap || !monumentText) return;
 
-    const isTouch = !finePointer.matches;
+    if (!finePointer.matches) {
+      monumentText.style.setProperty('--fx', '50%');
+      monumentText.style.setProperty('--fy', '50%');
+      monumentText.style.setProperty('--fr', '220px');
+      monumentText.style.setProperty('--fglow', '0.78');
+      return;
+    }
+
     let sx = 50, sy = 50, stx = 50, sty = 50;
     let sx2 = 50, sy2 = 50, sx3 = 50, sy3 = 50;
-    let rad = isTouch ? 240 : 0, tRad = isTouch ? 240 : 0;
-    let rad2 = 0, rad3 = 0;
-    let opa = isTouch ? 0.92 : 0;
+    let rad = 0, rad2 = 0, rad3 = 0, opa = 0;
     let sHover = false, visible = false, raf = 0, lastNow = performance.now();
 
     function render(now) {
@@ -742,12 +654,6 @@
       const dt = Math.min(0.05, Math.max(0.004, (now - lastNow) / 1000));
       lastNow = now;
 
-      if (isTouch && !reducedMotion.matches) {
-        stx = 50 + Math.cos(now * 0.00048) * 32;
-        sty = 50 + Math.sin(now * 0.00072) * 14;
-      }
-
-      // Main solidification wave locks responsively to cursor, while 2 setting-plaster trail lobes follow smoothly!
       const k1 = 1 - Math.exp(-11 * dt);
       const k2 = 1 - Math.exp(-4.2 * dt);
       const k3 = 1 - Math.exp(-2.1 * dt);
@@ -755,10 +661,10 @@
       sx2 += (sx - sx2) * k2; sy2 += (sy - sy2) * k2;
       sx3 += (sx2 - sx3) * k3; sy3 += (sy2 - sy3) * k3;
 
-      const targetR = sHover ? 320 : (isTouch ? 240 : 0);
+      const targetR = sHover ? 320 : 0;
       const targetR2 = sHover ? 245 : 0;
       const targetR3 = sHover ? 185 : 0;
-      const targetOpa = (sHover || isTouch) ? 1.0 : 0.0;
+      const targetOpa = sHover ? 1.0 : 0.0;
 
       const kr = 1 - Math.exp(-(sHover ? 5.2 : 2.6) * dt);
       rad += (targetR - rad) * kr;
@@ -777,7 +683,7 @@
       monumentText.style.setProperty('--fr3', rad3.toFixed(1) + 'px');
       monumentText.style.setProperty('--fglow', opa.toFixed(3));
 
-      const active = sHover || isTouch || rad > 1.5 || rad3 > 1.5 || opa > 0.01;
+      const active = sHover || rad > 1.5 || rad3 > 1.5 || opa > 0.01;
       if (visible && active && !reducedMotion.matches) raf = requestAnimationFrame(render);
     }
 
@@ -788,39 +694,36 @@
       }
     };
 
-    if (finePointer.matches) {
-      monumentWrap.addEventListener('pointerenter', (ev) => {
-        const r = monumentText.getBoundingClientRect();
-        const nx = Math.max(0, Math.min(100, ((ev.clientX - r.left) / Math.max(1, r.width)) * 100));
-        const ny = Math.max(0, Math.min(100, ((ev.clientY - r.top) / Math.max(1, r.height)) * 100));
-        if (rad < 5) { sx = sx2 = sx3 = stx = nx; sy = sy2 = sy3 = sty = ny; }
-        sHover = true;
-        startLoop();
-      }, { passive: true });
-      monumentWrap.addEventListener('pointermove', (ev) => {
-        const r = monumentText.getBoundingClientRect();
-        stx = Math.max(0, Math.min(100, ((ev.clientX - r.left) / Math.max(1, r.width)) * 100));
-        sty = Math.max(0, Math.min(100, ((ev.clientY - r.top) / Math.max(1, r.height)) * 100));
-        sHover = true;
-        startLoop();
-      }, { passive: true });
-      monumentWrap.addEventListener('pointerleave', () => {
-        sHover = false;
-        startLoop();
-      }, { passive: true });
-    }
+    monumentWrap.addEventListener('pointerenter', (ev) => {
+      const r = monumentText.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(100, ((ev.clientX - r.left) / Math.max(1, r.width)) * 100));
+      const ny = Math.max(0, Math.min(100, ((ev.clientY - r.top) / Math.max(1, r.height)) * 100));
+      if (rad < 5) { sx = sx2 = sx3 = stx = nx; sy = sy2 = sy3 = sty = ny; }
+      sHover = true;
+      startLoop();
+    }, { passive: true });
+    monumentWrap.addEventListener('pointermove', (ev) => {
+      const r = monumentText.getBoundingClientRect();
+      stx = Math.max(0, Math.min(100, ((ev.clientX - r.left) / Math.max(1, r.width)) * 100));
+      sty = Math.max(0, Math.min(100, ((ev.clientY - r.top) / Math.max(1, r.height)) * 100));
+      sHover = true;
+      startLoop();
+    }, { passive: true });
+    monumentWrap.addEventListener('pointerleave', () => {
+      sHover = false;
+      startLoop();
+    }, { passive: true });
 
     if ('IntersectionObserver' in window) {
       const io = new IntersectionObserver((entries) => {
         visible = entries[0].isIntersecting;
-        if (visible && (sHover || isTouch)) startLoop();
+        if (visible && sHover) startLoop();
         else if (!visible && raf) { cancelAnimationFrame(raf); raf = 0; }
       }, { rootMargin: '120px 0px' });
       io.observe(monumentWrap);
     } else {
       visible = true;
     }
-    if (isTouch) startLoop();
   }
   initFooterGypsumCast();
 
@@ -831,7 +734,7 @@
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!section || !ctx) return;
 
-    let w = 1, h = 46, dpr = 1, p = reducedMotion.matches ? 1 : 0, target = p;
+    let w = 1, h = 46, p = reducedMotion.matches ? 1 : 0, target = p;
     let visible = false, raf = 0, lastNow = performance.now();
 
     const qstep = (t) => {
@@ -841,11 +744,10 @@
 
     function resize() {
       const r = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = Math.max(1, Math.round(r.width));
       h = Math.max(1, Math.round(r.height));
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      canvas.width = w;
+      canvas.height = h;
       draw(performance.now(), true);
     }
 
@@ -857,10 +759,10 @@
       const sr = section.getBoundingClientRect();
       const vh = window.innerHeight || 900;
       target = reducedMotion.matches ? 1 : Math.max(0, Math.min(1, (vh * 0.94 - sr.top) / Math.max(180, vh * 0.45)));
-      p += (target - p) * (1 - Math.exp(-4.5 * dt));
+      p += (target - p) * (1 - Math.exp(-5.0 * dt));
+      if (Math.abs(target - p) < 0.002) p = target;
 
       const ep = qstep(p);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
       if (ep > 0.005) {
@@ -883,7 +785,6 @@
           ctx.stroke();
         });
 
-        // Delicate classical antique-gold dentil rhythm band
         if (ep > 0.1) {
           ctx.fillStyle = 'rgba(217, 172, 118, 0.30)';
           for (let x = 18; x < ex - 10; x += 26) {
@@ -891,7 +792,6 @@
           }
         }
 
-        // Subtle warm brass glint at leading extrusion tip while drawing
         if (ep > 0.02 && ep < 0.985) {
           const grad = ctx.createRadialGradient(ex, 21, 1, ex, 21, 26);
           grad.addColorStop(0, 'rgba(255, 248, 232, 0.92)');
@@ -902,7 +802,7 @@
         }
       }
 
-      if (!singleShot && visible && !reducedMotion.matches) {
+      if (!singleShot && visible && !reducedMotion.matches && Math.abs(target - p) > 0.002) {
         raf = requestAnimationFrame((t) => draw(t, false));
       }
     }
@@ -913,6 +813,10 @@
         raf = requestAnimationFrame((t) => draw(t, false));
       }
     };
+
+    window.addEventListener('scroll', () => {
+      if (visible && p < 0.999) startLoop();
+    }, { passive: true });
 
     if ('IntersectionObserver' in window) {
       const io = new IntersectionObserver((entries) => {
@@ -927,9 +831,70 @@
 
     window.addEventListener('resize', resize, { passive: true });
     resize();
-    startLoop();
   }
   initInquiryCornice();
+
+  /* =========================================================================
+     5C. EXPANDABLE HOMEPAGE CATALOG, MOBILE SPLIT LIST & OVERLAY QUOTE MODAL
+     ========================================================================= */
+  const catExpandBtn = document.querySelector('[data-cat-expand]');
+  const catBento = document.querySelector('[data-cat-bento]');
+  if (catExpandBtn && catBento) {
+    const extras = $$('.cat-extra', catBento);
+    catExpandBtn.addEventListener('click', () => {
+      const open = catExpandBtn.getAttribute('aria-expanded') === 'true';
+      const next = !open;
+      catExpandBtn.setAttribute('aria-expanded', String(next));
+      const lbl = catExpandBtn.querySelector('span');
+      if (lbl) lbl.textContent = next ? 'Свернуть каталог' : `Показать ещё ${extras.length} разделов`;
+      extras.forEach((tile) => {
+        tile.hidden = !next;
+        if (next) tile.classList.add('is-visible');
+      });
+    });
+  }
+
+  $$('[data-split-expand]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const box = btn.closest('[data-split-products]');
+      if (!box) return;
+      const open = box.classList.toggle('is-mob-open');
+      btn.setAttribute('aria-expanded', String(open));
+      const lbl = btn.querySelector('span');
+      const count = $$('.split-item', box).length;
+      if (lbl) lbl.textContent = open ? 'Свернуть изделия' : `Показать изделия из сцены (${count})`;
+    });
+  });
+
+  const quoteModal = $('quote-modal');
+  function openQuoteModal(topic) {
+    if (!quoteModal) return false;
+    setMega(false);
+    if (mobileMenu?.open) mobileMenu.close();
+    if (drawer?.open) drawer.close();
+    if (topic) {
+      const subj = $('quote-subject');
+      const topEl = $('selected-topic');
+      if (subj) subj.value = topic;
+      if (topEl) { topEl.textContent = 'Тема: ' + topic; topEl.hidden = false; }
+    }
+    if (!quoteModal.open) quoteModal.showModal();
+    setTimeout(() => $('q-name')?.focus({ preventScroll: true }), 120);
+    return true;
+  }
+  if (quoteModal) {
+    wireDialog(quoteModal);
+    $$('[data-quote-open]').forEach((btn) => {
+      btn.addEventListener('click', () => openQuoteModal(btn.dataset.quoteOpen || ''));
+    });
+    // Intercept all on-page #расчёт links (header, mobile CTA, mobile menu) cleanly to open the overlay modal!
+    $$('a[href="#расчёт"], a[href="#%D1%80%D0%B0%D1%81%D1%87%D1%91%D1%82"]').forEach((a) => {
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        openQuoteModal('');
+      });
+    });
+  }
 
   const reveals = $$('[data-reveal]');
   if ('IntersectionObserver' in window && !reducedMotion.matches) {
@@ -1140,6 +1105,7 @@
   specTriggers.forEach((btn) => {
     btn.addEventListener('click', () => {
       setMega(false);
+      if (quoteModal?.open) quoteModal.close();
       renderSpecUI(false);
       drawer?.showModal();
     });
@@ -1152,6 +1118,7 @@
 
   drawerGoQuote?.addEventListener('click', () => {
     drawer?.close();
+    if (openQuoteModal('')) return;
     const formEl = $('расчёт');
     if (formEl) {
       formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
