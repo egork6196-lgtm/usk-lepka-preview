@@ -521,11 +521,27 @@ h3 { font-size: clamp(1.55rem, 2.2vw, 2.2rem); line-height: 1.08; letter-spacing
   object-fit: cover; object-position: 60% 50%;
 }
 .hero-video {
-  transition: opacity 0.4s ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.38s ease;
+}
+.hero-video.is-playing {
+  opacity: 1;
 }
 .hero-video.is-done {
   opacity: 0;
   pointer-events: none;
+}
+.hero-video::-webkit-media-controls,
+.hero-video::-webkit-media-controls-panel,
+.hero-video::-webkit-media-controls-enclosure,
+.hero-video::-webkit-media-controls-play-button,
+.hero-video::-webkit-media-controls-start-playback-button,
+.hero-video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 .hero-dark-curtain {
   position: absolute; inset: 0; z-index: -2; pointer-events: none;
@@ -2043,36 +2059,29 @@ dialog::backdrop { background: rgba(18, 7, 12, 0.68); }
     pointer-events: none;
   }
 
-  /* 2. «От чертежа до рельефа» pins; «Собственное производство в Екатеринбурге» slides up & stays static */
-  [data-layout="cover"] .tech-services-band.mob-curtain-pin {
+  /* 2. «От чертежа до рельефа» scrolls normally right into «Собственное производство в Екатеринбурге» (NO middle overlay) */
+  [data-layout="cover"] .tech-services-band {
+    position: relative;
     z-index: 5;
     background-color: var(--ivory);
     background-image:
       linear-gradient(to right, rgba(84, 29, 48, 0.042) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(84, 29, 48, 0.042) 1px, transparent 1px);
     background-size: 74px 74px;
+    padding-bottom: 2.2rem;
   }
-  [data-layout="cover"] .atelier-band.mob-curtain-sheet.mob-curtain-pin {
-    z-index: 6;
-    min-height: 80svh;
-    background-color: var(--white);
-    background-image: none;
-    border-radius: 26px 26px 0 0;
-    border-top: 1px solid rgba(184, 139, 88, 0.52);
-    box-shadow: 0 -20px 44px rgba(27, 11, 18, 0.16);
-    padding-top: 5.3rem;
-    padding-bottom: 4.5rem;
-  }
-  [data-layout="cover"] .atelier-band.mob-curtain-sheet::before {
-    content: "";
-    position: absolute;
-    top: 11px; left: 50%;
-    transform: translateX(-50%);
-    width: 44px; height: 3.5px;
-    border-radius: 99px;
-    background: rgba(184, 139, 88, 0.48);
-    z-index: 3;
-    pointer-events: none;
+  /* Final pin: «Собственное производство в Екатеринбурге» stays static while «Архитекторам и дизайнерам» slides up over it */
+  [data-layout="cover"] .atelier-band.mob-curtain-pin {
+    z-index: 5;
+    min-height: 78svh;
+    background-color: var(--ivory);
+    background-image:
+      linear-gradient(to right, rgba(84, 29, 48, 0.042) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(84, 29, 48, 0.042) 1px, transparent 1px);
+    background-size: 74px 74px;
+    border-top: 1px solid rgba(184, 139, 88, 0.22);
+    padding-top: 5.15rem;
+    padding-bottom: 4.4rem;
   }
   /* Compact balanced editorial pair so «Собственное производство» frames cleanly below header */
   [data-layout="cover"] .atelier-band .atelier-grid { gap: 1.05rem; }
@@ -2104,15 +2113,15 @@ dialog::backdrop { background: rgba(18, 7, 12, 0.68); }
     font-size: 0.85rem;
   }
 
-  /* 3. «Архитекторам и дизайнерам» + «Проект начинается с эскиза» slide up over pinned «Собственное производство» */
+  /* 3. Final curtain sheet: «Архитекторам и дизайнерам» slides over «Собственное производство», then normal flow to CTA & footer */
   [data-layout="cover"] .architect.mob-curtain-sheet {
     position: relative;
-    z-index: 7;
+    z-index: 6;
     background-color: var(--limestone);
     border-radius: 26px 26px 0 0;
     border-top: 1px solid rgba(184, 139, 88, 0.52);
     box-shadow: 0 -20px 44px rgba(27, 11, 18, 0.16);
-    padding-block: 3.1rem 3.9rem;
+    padding-block: 3.1rem 3.4rem;
   }
   [data-layout="cover"] .architect.mob-curtain-sheet::before {
     content: "";
@@ -2127,18 +2136,18 @@ dialog::backdrop { background: rgba(18, 7, 12, 0.68); }
   }
   [data-layout="cover"] .inquiry-banner {
     position: relative;
-    z-index: 8;
-    border-radius: 24px 24px 0 0;
-    margin-top: -18px;
-    min-height: 60svh;
+    z-index: 7;
+    border-radius: 0;
+    margin-top: 0;
+    min-height: 58svh;
     padding-bottom: 5.2rem;
     display: flex;
     align-items: center;
-    box-shadow: 0 -18px 40px rgba(18, 7, 12, 0.30);
+    box-shadow: none;
   }
   [data-layout="cover"] .footer {
     position: relative;
-    z-index: 9;
+    z-index: 8;
   }
 }
 
