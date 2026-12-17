@@ -1937,9 +1937,217 @@ dialog::backdrop { background: rgba(18, 7, 12, 0.68); }
   .quote-form.is-in-modal { padding: 1.15rem; max-height: calc(100dvh - 1rem); }
 }
 
+/* =========================================================================
+   EXPERIMENTAL MOBILE STICKY-CURTAIN SLIDE-OVER DECK (<= 768px, HOMEPAGE ONLY)
+   ========================================================================= */
+@media (max-width: 768px) {
+  [data-layout="cover"] main { position: relative; }
+  [data-layout="cover"] .laser-lower-zone { display: contents; }
+  [data-layout="cover"] .hero-stage { position: relative; z-index: 1; }
+  [data-layout="cover"] #коллекция { position: relative; z-index: 2; background-color: var(--ivory); }
+
+  /* Pinned base sections stay static while the next sheet glides up from below */
+  [data-layout="cover"] .mob-curtain-pin {
+    position: sticky;
+    top: var(--stick-top, 0px);
+    overflow: clip;
+    padding-top: 5.15rem;
+    padding-bottom: 4.4rem;
+    --curtain-cover: 0;
+  }
+  [data-layout="cover"] .mob-curtain-pin > .shell {
+    position: relative;
+    z-index: 2;
+    transform: scale(calc(1 - var(--curtain-cover, 0) * 0.036));
+    transform-origin: center top;
+    opacity: calc(1 - var(--curtain-cover, 0) * 0.14);
+  }
+  [data-layout="cover"] .mob-curtain-pin::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: rgba(24, 9, 15, 0.28);
+    opacity: var(--curtain-cover, 0);
+  }
+
+  /* 1. «Как профиль работает в архитектуре» pins; dark «Сценарии применения лепнины» slides up over it */
+  [data-layout="cover"] .split-band.mob-curtain-pin {
+    z-index: 3;
+    padding-top: 5.05rem;
+    padding-bottom: 4.4rem;
+    background-color: var(--ivory);
+    background-image:
+      linear-gradient(to right, rgba(84, 29, 48, 0.042) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(84, 29, 48, 0.042) 1px, transparent 1px);
+    background-size: 74px 74px;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .section-head {
+    margin-bottom: 0.9rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .section-head .eyebrow {
+    margin-bottom: 0.45rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .section-head h2 {
+    font-size: clamp(1.88rem, 7.6vw, 2.35rem);
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.15rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-tabs::-webkit-scrollbar { display: none; }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-tab {
+    flex: none;
+    white-space: nowrap;
+    min-height: 2.2rem;
+    padding: 0.34rem 0.88rem;
+    font-size: 0.8rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-scene {
+    min-height: 15.2rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-products {
+    padding: 0.85rem 0.95rem;
+    gap: 0.65rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-products-head .eyebrow {
+    margin-bottom: 0.35rem;
+  }
+  [data-layout="cover"] .split-band.mob-curtain-pin .split-products-head h3 {
+    font-size: 1.48rem;
+  }
+  [data-layout="cover"] .portfolio-band.mob-curtain-sheet {
+    position: relative;
+    z-index: 4;
+    min-height: 92svh;
+    border-radius: 26px 26px 0 0;
+    border-top: 1px solid rgba(217, 172, 118, 0.44);
+    box-shadow: 0 -22px 48px rgba(18, 7, 12, 0.42);
+    padding-top: 3.2rem;
+  }
+  [data-layout="cover"] .portfolio-band.mob-curtain-sheet::after {
+    content: "";
+    position: absolute;
+    top: 11px; left: 50%;
+    transform: translateX(-50%);
+    width: 44px; height: 3.5px;
+    border-radius: 99px;
+    background: rgba(217, 172, 118, 0.56);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  /* 2. «От чертежа до рельефа» pins; «Собственное производство в Екатеринбурге» slides up & stays static */
+  [data-layout="cover"] .tech-services-band.mob-curtain-pin {
+    z-index: 5;
+    background-color: var(--ivory);
+    background-image:
+      linear-gradient(to right, rgba(84, 29, 48, 0.042) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(84, 29, 48, 0.042) 1px, transparent 1px);
+    background-size: 74px 74px;
+  }
+  [data-layout="cover"] .atelier-band.mob-curtain-sheet.mob-curtain-pin {
+    z-index: 6;
+    min-height: 80svh;
+    background-color: var(--white);
+    background-image: none;
+    border-radius: 26px 26px 0 0;
+    border-top: 1px solid rgba(184, 139, 88, 0.52);
+    box-shadow: 0 -20px 44px rgba(27, 11, 18, 0.16);
+    padding-top: 5.3rem;
+    padding-bottom: 4.5rem;
+  }
+  [data-layout="cover"] .atelier-band.mob-curtain-sheet::before {
+    content: "";
+    position: absolute;
+    top: 11px; left: 50%;
+    transform: translateX(-50%);
+    width: 44px; height: 3.5px;
+    border-radius: 99px;
+    background: rgba(184, 139, 88, 0.48);
+    z-index: 3;
+    pointer-events: none;
+  }
+  /* Compact balanced editorial pair so «Собственное производство» frames cleanly below header */
+  [data-layout="cover"] .atelier-band .atelier-grid { gap: 1.05rem; }
+  [data-layout="cover"] .atelier-band .atelier-photos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    align-items: start;
+  }
+  [data-layout="cover"] .atelier-band .atelier-photos figure:first-child img,
+  [data-layout="cover"] .atelier-band .atelier-photos figure:last-child img {
+    aspect-ratio: 4 / 3.1;
+  }
+  [data-layout="cover"] .atelier-band .atelier-photos figcaption {
+    font-size: 0.74rem;
+    margin-top: 0.32rem;
+  }
+  [data-layout="cover"] .atelier-band h2 {
+    font-size: clamp(2rem, 8.2vw, 2.55rem);
+  }
+  [data-layout="cover"] .atelier-band .review-card {
+    padding: 1.1rem 1.2rem;
+  }
+  [data-layout="cover"] .atelier-band .review-card blockquote p {
+    font-size: 1.32rem;
+    line-height: 1.22;
+  }
+  [data-layout="cover"] .atelier-band .review-card footer {
+    margin-top: 0.7rem;
+    font-size: 0.85rem;
+  }
+
+  /* 3. «Архитекторам и дизайнерам» + «Проект начинается с эскиза» slide up over pinned «Собственное производство» */
+  [data-layout="cover"] .architect.mob-curtain-sheet {
+    position: relative;
+    z-index: 7;
+    background-color: var(--limestone);
+    border-radius: 26px 26px 0 0;
+    border-top: 1px solid rgba(184, 139, 88, 0.52);
+    box-shadow: 0 -20px 44px rgba(27, 11, 18, 0.16);
+    padding-block: 3.1rem 3.9rem;
+  }
+  [data-layout="cover"] .architect.mob-curtain-sheet::before {
+    content: "";
+    position: absolute;
+    top: 11px; left: 50%;
+    transform: translateX(-50%);
+    width: 44px; height: 3.5px;
+    border-radius: 99px;
+    background: rgba(184, 139, 88, 0.52);
+    z-index: 3;
+    pointer-events: none;
+  }
+  [data-layout="cover"] .inquiry-banner {
+    position: relative;
+    z-index: 8;
+    border-radius: 24px 24px 0 0;
+    margin-top: -18px;
+    min-height: 60svh;
+    padding-bottom: 5.2rem;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 -18px 40px rgba(18, 7, 12, 0.30);
+  }
+  [data-layout="cover"] .footer {
+    position: relative;
+    z-index: 9;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .hero-dark-curtain { display: none; }
+  [data-layout="cover"] .mob-curtain-pin { position: relative; top: auto; }
+  [data-layout="cover"] .mob-curtain-pin::after { display: none; }
+  [data-layout="cover"] .mob-curtain-pin > .shell { transform: none !important; opacity: 1 !important; }
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
   .js-ready [data-reveal] { opacity: 1 !important; transform: none !important; }
 }
